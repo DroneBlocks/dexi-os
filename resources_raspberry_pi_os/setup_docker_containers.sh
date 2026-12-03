@@ -15,7 +15,9 @@ usermod -aG docker dexi
 
 ################################ NODE-RED SETUP ################################
 log "Setting up Node-RED repository..."
-if [ ! -d "/home/dexi/node-red-dexi" ]; then
+if [ "${PROFILE:-full}" = "lite" ]; then
+    log "Lite profile: Node-RED skipped"
+elif [ ! -d "/home/dexi/node-red-dexi" ]; then
     git clone https://github.com/DroneBlocks/node-red-dexi /home/dexi/node-red-dexi
     chown -R dexi:dexi /home/dexi/node-red-dexi
     log "Node-RED repository cloned successfully"
@@ -39,8 +41,10 @@ else
     log "WARNING: DEXI DroneBlocks image archive not found at /tmp/resources/dexi-droneblocks.tar"
 fi
 
-# DroneBlocks Node-RED image
-if [ -f "/tmp/resources/dexi-node-red.tar" ]; then
+# DroneBlocks Node-RED image (not in the lite profile)
+if [ "${PROFILE:-full}" = "lite" ]; then
+    log "Lite profile: Node-RED image not copied"
+elif [ -f "/tmp/resources/dexi-node-red.tar" ]; then
     log "Copying DroneBlocks Node-RED image archive to /home/dexi/"
     mkdir -p /home/dexi
     cp /tmp/resources/dexi-node-red.tar /home/dexi/dexi-node-red.tar
@@ -155,7 +159,10 @@ else
     echo "DEXI DroneBlocks container started"
 fi
 
-if docker ps --format "table {{.Names}}" | grep -q "dexi-node-red"; then
+if ! docker image inspect droneblocks/dexi-node-red:latest >/dev/null 2>&1; then
+    # Lite images ship without Node-RED; never let docker run pull it.
+    echo "No Node-RED image on this drone, skipping"
+elif docker ps --format "table {{.Names}}" | grep -q "dexi-node-red"; then
     echo "DEXI Node-RED container already running"
 else
     echo "Starting DEXI Node-RED container..."

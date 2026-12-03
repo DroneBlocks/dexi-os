@@ -8,6 +8,17 @@ variable "target" {
   }
 }
 
+variable "profile" {
+  description = "full (default), or lite: camera via MediaMTX, LED, GCS and ROS 2 only"
+  type        = string
+  default     = "full"
+
+  validation {
+    condition     = contains(["full", "lite"], var.profile)
+    error_message = "Profile must be full or lite."
+  }
+}
+
 variable "bringup_ref" {
   description = "Git ref of dexi_bringup to clone into the image"
   type        = string
@@ -54,6 +65,6 @@ build {
   }
   provisioner "shell" {
     script           = "resources_raspberry_pi_os/provision.sh"
-    environment_vars = ["TARGET=${var.target}", "BRINGUP_REF=${var.bringup_ref}"]
+    environment_vars = ["TARGET=${var.target}", "BRINGUP_REF=${var.bringup_ref}", "PROFILE=${var.profile}"]
   }
 }

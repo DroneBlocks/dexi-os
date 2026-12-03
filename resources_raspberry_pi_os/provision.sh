@@ -31,7 +31,18 @@ case "$TARGET" in
     *) log "ERROR: unsupported TARGET=$TARGET"; exit 1 ;;
 esac
 
-log "Provisioning DEXI-OS for target: $TARGET"
+# PROFILE: full (default), or lite = camera via MediaMTX, LED, GCS and ROS 2 only.
+# Lite still builds every ROS package (the launch files look some up at parse
+# time); it turns YOLO and AprilTag off in the config and skips Node-RED and
+# code-server.
+PROFILE="${PROFILE:-full}"
+case "$PROFILE" in
+    full|lite) ;;
+    *) log "ERROR: unsupported PROFILE=$PROFILE"; exit 1 ;;
+esac
+export PROFILE
+
+log "Provisioning DEXI-OS for target: $TARGET (profile: $PROFILE)"
 
 # Source shared apt packages
 source /tmp/resources/apt_packages.sh
@@ -207,6 +218,30 @@ colcon build --packages-select dexi_apriltag
 cd /home/dexi/dexi_ws/src/dexi_bringup/scripts
 ./install.bash
 
+#################################### lite profile: MediaMTX camera ####################################
+# MediaMTX owns the CSI camera(s): H.264 for browsers (WebRTC :8889) and QGC
+# (RTSP :8554), and a 10 fps MJPEG stream that dexi_camera's mediamtx_bridge
+# republishes on /cam0 for ROS. mediamtx.service writes its config from the
+# probed cameras at every start (dexi_camera mediamtx_config.py).
+if [ "$PROFILE" = "lite" ]; then
+    MEDIAMTX_VERSION=v1.22.1
+    MEDIAMTX_SHA256=8e87db9faa4f875a1edbae708cfc817ded30ea24a0a249a7f30ae46015d53bf7
+    curl -fsSL -o /tmp/mediamtx.tar.gz         "https://github.com/bluenviron/mediamtx/releases/download/${MEDIAMTX_VERSION}/mediamtx_${MEDIAMTX_VERSION}_linux_arm64.tar.gz"
+    echo "${MEDIAMTX_SHA256}  /tmp/mediamtx.tar.gz" | sha256sum -c -
+    tar -xzf /tmp/mediamtx.tar.gz -C /usr/local/bin mediamtx
+    rm -f /tmp/mediamtx.tar.gz
+    install -m 0644 /home/dexi/dexi_ws/src/dexi_camera/config/mediamtx.service /etc/systemd/system/mediamtx.service
+    systemctl enable mediamtx.service
+
+    # Per-drone config: the camera comes from MediaMTX; AprilTag off (YOLO and
+    # the bar counter are already off in the base file).
+    CFG=/home/dexi/.dexi-config.yaml
+    sed -i '/^  camera:/a\    backend: mediamtx' "$CFG"
+    sed -i '/^  apriltag:/,/^  [a-z_]*:$/ s/^    enabled: true/    enabled: false/' "$CFG"
+    grep -q '^    backend: mediamtx' "$CFG" || { log "ERROR: camera backend not set in $CFG"; exit 1; }
+    log "Lite profile: MediaMTX ${MEDIAMTX_VERSION} installed, camera.backend=mediamtx, apriltag off"
+fi
+
 #################################### MAVLink router ####################################
 cd /home/dexi
 git clone https://github.com/mavlink-router/mavlink-router
@@ -380,7 +415,9 @@ fi
 
 #################################### code-server ####################################
 log "Running code-server setup script..."
-if [ -f "/tmp/resources/setup_code_server.sh" ]; then
+if [ "$PROFILE" = "lite" ]; then
+    log "Lite profile: code-server skipped"
+elif [ -f "/tmp/resources/setup_code_server.sh" ]; then
     chmod +x /tmp/resources/setup_code_server.sh
     /tmp/resources/setup_code_server.sh
     log "Code-server setup script completed"
@@ -444,6 +481,7 @@ log "Slimming complete"
 # device-tree model, which cannot tell a CM5 on the ARK carrier from a CM5 on
 # the DroneBlocks carrier.
 echo "$TARGET" > /etc/dexi-platform
+echo "$PROFILE" > /etc/dexi-profile
 log "Platform marker: $(cat /etc/dexi-platform)"
 
 # UTC, not the base image's Europe/London. A board in Texas was logging BST.

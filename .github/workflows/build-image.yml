@@ -21,6 +21,14 @@ on:
         required: false
         default: 'rc/v0.25'
         type: string
+      profile:
+        description: 'full, or lite (camera via MediaMTX, LED, GCS, ROS 2)'
+        required: false
+        default: full
+        type: choice
+        options:
+          - full
+          - lite
       runner_label:
         description: 'Runner to dispatch to'
         required: true
@@ -42,6 +50,10 @@ on:
       bringup_ref:
         required: false
         default: 'rc/v0.25'
+        type: string
+      profile:
+        required: false
+        default: 'full'
         type: string
       runner_label:
         required: true
@@ -162,7 +174,7 @@ jobs:
             -v "$RUNNER_TEMP/packer-build:/tmp" \
             mkaczanowski/packer-builder-arm:latest build \
               -var "target=${{ inputs.target }}" \
-              -var "bringup_ref=${{ inputs.bringup_ref || 'rc/v0.25' }}" \
+              -var "bringup_ref=${{ inputs.bringup_ref || 'rc/v0.25' }}"               -var "profile=${{ inputs.profile || 'full' }}" \
               ./raspberry_pi_os.pkr.hcl
 
       # A build can succeed and still produce an image whose ROS stack never

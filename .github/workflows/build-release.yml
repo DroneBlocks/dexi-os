@@ -4,7 +4,7 @@ name: Build DEXI-OS Release (parallel, Hetzner)
 # build-image.yml job and is deleted when the run ends, pass, fail or cancel.
 # reap-builders.yml catches any server a run failed to delete.
 
-run-name: "${{ inputs.final && 'FINAL ' || '' }}${{ inputs.version || 'next RC' }}: ${{ inputs.targets }}"
+run-name: "${{ inputs.final && 'FINAL ' || '' }}${{ inputs.version || 'next RC' }}: ${{ inputs.targets }}${{ inputs.profile == 'lite' && ' (lite)' || '' }}"
 
 on:
   workflow_dispatch:
@@ -22,6 +22,11 @@ on:
         description: 'dexi_bringup ref to bake in'
         required: false
         default: 'rc/v0.25'
+        type: string
+      profile:
+        description: 'full, or lite (camera via MediaMTX, LED, GCS, ROS 2). Give lite builds their own version, e.g. v0.25-lite1'
+        required: false
+        default: 'full'
         type: string
       targets:
         description: 'Targets, space separated'
@@ -111,6 +116,7 @@ jobs:
       target: ${{ matrix.target }}
       version: ${{ needs.servers.outputs.version }}
       bringup_ref: ${{ inputs.bringup_ref }}
+      profile: ${{ inputs.profile }}
       runner_label: hetzner-${{ github.run_id }}-${{ matrix.target }}
 
   teardown:
