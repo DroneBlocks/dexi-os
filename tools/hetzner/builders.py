@@ -28,6 +28,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 SERVER_TYPE = "cax31"
+FALLBACK_TYPES = ["cax41"]  # tried when cax31 is sold out everywhere (2026-12-03)
 LOCATIONS = ["nbg1", "fsn1", "hel1"]  # CAX stock varies; try in order
 PURPOSE = "dexi-os-builder"
 INIT = Path(__file__).with_name("builder-init.sh")
@@ -72,16 +73,21 @@ def create(run_id, targets):
                            "R2_SECRET_ACCESS_KEY": os.environ["R2_SECRET_ACCESS_KEY"],
                            "R2_ENDPOINT": os.environ["R2_ENDPOINT"]}.items():
             script = script.replace(f"__{key}__", value)
-        for location in LOCATIONS:
-            r = hcloud("POST", "/servers", {
-                "name": f"dexi-os-{run_id}-{target.replace('_', '-')}",
-                "server_type": SERVER_TYPE, "location": location, "image": "ubuntu-24.04",
-                "user_data": script, "labels": {"purpose": PURPOSE, "run_id": str(run_id), "target": target}})
-            if "server" in r:
-                print(f"{target}: {r['server']['name']} in {location}")
+        made = False
+        for server_type in [SERVER_TYPE] + FALLBACK_TYPES:
+            for location in LOCATIONS:
+                r = hcloud("POST", "/servers", {
+                    "name": f"dexi-os-{run_id}-{target.replace('_', '-')}",
+                    "server_type": server_type, "location": location, "image": "ubuntu-24.04",
+                    "user_data": script, "labels": {"purpose": PURPOSE, "run_id": str(run_id), "target": target}})
+                if "server" in r:
+                    print(f"{target}: {r['server']['name']} ({server_type}) in {location}")
+                    made = True
+                    break
+                print(f"{target}: {server_type} in {location} refused: {r.get('error', {}).get('message')}")
+            if made:
                 break
-            print(f"{target}: {location} refused: {r.get('error', {}).get('message')}")
-        else:
+        if not made:
             sys.exit(f"no location could create a server for {target}")
 
 
