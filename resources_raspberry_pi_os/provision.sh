@@ -458,6 +458,19 @@ log "Slimming image..."
 # Only colcon's log output is safe here.
 rm -rf /home/dexi/ros2_jazzy/log
 
+# Lite profile: trim ROS 2 itself (measured on a v0.24.2 CM4: 12 GB in ros2_jazzy).
+#  1. Compiled leftovers: .o/.a under build/ (~5 GB). Nothing at runtime uses them.
+#     build/ itself must stay: install/ links into it ~10,000 times (headers, CMake,
+#     Python, env hooks); the only install link to a .a is test_tracetools' own.
+#  2. RViz and rqt (~4 GB): desktop GUI tools, nothing on the drone depends on them.
+if [ "$PROFILE" = "lite" ]; then
+    R=/home/dexi/ros2_jazzy
+    BEFORE=$(du -sm "$R" | cut -f1)
+    find "$R/build" -type f \( -name '*.o' -o -name '*.a' \) -delete
+    rm -rf "$R"/build/rviz* "$R"/install/rviz* "$R"/build/rqt* "$R"/install/rqt*
+    log "Lite profile: ros2_jazzy trimmed from ${BEFORE} MB to $(du -sm "$R" | cut -f1) MB"
+fi
+
 # dexi_ws/build is deliberately KEPT. Editing and rebuilding DEXI packages
 # on-device through code-server is a supported workflow, and removing it would
 # force a full rebuild on the Pi.
