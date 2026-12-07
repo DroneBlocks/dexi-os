@@ -363,6 +363,11 @@ systemctl enable dexi-hotspot-setup.service
 
 log "DEXI networking installed - hotspot will be created on first boot"
 
+# The base image carries a Wi-Fi profile left by Raspberry Pi Imager
+# ("preconfigured", a private network and its password). Ship no saved networks:
+# the hotspot is created on first boot and nothing else belongs on a new drone.
+rm -f /etc/NetworkManager/system-connections/*.nmconnection
+
 cd /
 rm -rf /tmp/dexi-networking
 ##########################################################################################
