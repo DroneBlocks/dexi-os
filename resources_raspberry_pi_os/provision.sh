@@ -233,6 +233,11 @@ if [ "$PROFILE" = "lite" ]; then
     install -m 0644 /home/dexi/dexi_ws/src/dexi_camera/config/mediamtx.service /etc/systemd/system/mediamtx.service
     systemctl enable mediamtx.service
 
+    # Match the camera overlays in config.txt to the sensors plugged in, before
+    # mediamtx starts (dexi_camera camera_detect.py; reboots once on a change).
+    install -m 0644 /home/dexi/dexi_ws/src/dexi_camera/config/camera-detect.service /etc/systemd/system/camera-detect.service
+    systemctl enable camera-detect.service
+
     # Per-drone config: the camera comes from MediaMTX; AprilTag off (YOLO and
     # the bar counter are already off in the base file).
     CFG=/home/dexi/.dexi-config.yaml
