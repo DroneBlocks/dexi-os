@@ -13,14 +13,21 @@ once shipped an image whose ROS stack never started, while the build passed:
   - every key in config/dexi_config*.yaml is one start.bash reads
   - every package provision.sh builds is in dexi_ws/install/
   - the baked dexi_bringup is the commit the build asked for
+  - no saved Wi-Fi networks (the base image once shipped a private one)
+  - the GCS container is at least MIN_GCS, which has the network-switch
+    command-injection fix (GHSA-p7fg-544v-35h8)
 
 Exits 1 and lists every failure.
 """
+import json
 import re
 import sys
+import tarfile
 from pathlib import Path
 
 PROVISION = Path(__file__).resolve().parent.parent / "resources_raspberry_pi_os" / "provision.sh"
+
+MIN_GCS = (0, 24, 3)
 
 root, target, want_sha = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 ws = root / "home/dexi/dexi_ws"
@@ -72,6 +79,23 @@ lock = root / "etc/dexi-manifest.lock"
 m = re.search(r"dexi_bringup:\n(?:\s+\w+: .*\n)*?\s+version: (\w+)", lock.read_text()) if lock.exists() else None
 baked = m.group(1) if m else "missing"
 check(baked == want_sha, f"dexi_bringup is {baked[:7]}, expected {want_sha[:7]}")
+
+# Saved Wi-Fi networks. The hotspot is created on first boot, so a fresh image has none.
+nm = root / "etc/NetworkManager/system-connections"
+saved = sorted(f.name for f in nm.iterdir()) if nm.is_dir() else []
+check(not saved, f"no saved NetworkManager connections (found: {', '.join(saved) or 'none'})")
+wpa = root / "etc/wpa_supplicant/wpa_supplicant.conf"
+check(not (wpa.exists() and "network=" in wpa.read_text()), "wpa_supplicant.conf has no saved networks")
+
+# GCS container version, read from the archive loaded on first boot.
+gcs_tar = root / "home/dexi/dexi-droneblocks.tar"
+tags = []
+if gcs_tar.exists():
+    with tarfile.open(gcs_tar) as t:
+        tags = [tag for entry in json.load(t.extractfile("manifest.json")) for tag in entry.get("RepoTags") or []]
+versions = [tuple(int(n) for n in m.groups()) for tag in tags if (m := re.search(r":(\d+)\.(\d+)\.(\d+)$", tag))]
+check(bool(versions) and max(versions) >= MIN_GCS,
+      f"dexi-droneblocks container is {', '.join(tags) or 'missing'}, need >= {'.'.join(map(str, MIN_GCS))}")
 
 print(f"\n{len(failures)} failure(s)")
 sys.exit(1 if failures else 0)
