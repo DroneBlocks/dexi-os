@@ -1,7 +1,7 @@
 #!/bin/bash
 # Mount a built image read-only and run tools/verify_image.py on its root
 # partition. Runs in a privileged container, because the runner (macOS +
-# Docker) cannot mount ext4 itself.
+# Docker) cannot mount ext4 itself. Not the -slim image: the check needs git.
 #
 #   tools/verify-image.sh <image.img> <target> <bringup_sha>
 set -euo pipefail
@@ -13,7 +13,7 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 
 docker run --rm --privileged -v /dev:/dev \
     -v "$IMG:/image.img:ro" -v "$REPO:/repo:ro" \
-    python:3.12-slim bash -c '
+    python:3.12 bash -c '
         set -euo pipefail
         LOOP=$(losetup --find --show --read-only --partscan /image.img)
         trap "umount /mnt 2>/dev/null; losetup -d $LOOP" EXIT

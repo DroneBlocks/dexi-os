@@ -12,11 +12,13 @@ once shipped an image whose ROS stack never started, while the build passed:
   - the target has its dexi_config_<target>.yaml
   - every key in config/dexi_config*.yaml is one start.bash reads
   - every package provision.sh builds is in dexi_ws/install/
+  - dexi_offboard has the disarm fix (dexi_offboard#24)
   - the baked dexi_bringup is the commit the build asked for
 
 Exits 1 and lists every failure.
 """
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -67,6 +69,11 @@ for cfg in sorted((bringup / "config").glob("dexi_config*.yaml")):
 # inside a per-target if or case.
 for pkg in re.findall(r"^colcon build --packages-select (\S+)", PROVISION.read_text(), re.M):
     check((ws / "install" / pkg).is_dir(), f"{pkg} is installed")
+
+DISARM_FIX = "a1299ca39fabb792ca17fd68f686b8032c48d1f9"
+git = subprocess.run(["git", "-c", "safe.directory=*", "-C", str(ws / "src/dexi_offboard"),
+                      "merge-base", "--is-ancestor", DISARM_FIX, "HEAD"], capture_output=True)
+check(git.returncode == 0, "dexi_offboard has the disarm fix")
 
 lock = root / "etc/dexi-manifest.lock"
 m = re.search(r"dexi_bringup:\n(?:\s+\w+: .*\n)*?\s+version: (\w+)", lock.read_text()) if lock.exists() else None
