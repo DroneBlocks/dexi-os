@@ -12,15 +12,23 @@ once shipped an image whose ROS stack never started, while the build passed:
   - the target has its dexi_config_<target>.yaml
   - every key in config/dexi_config*.yaml is one start.bash reads
   - every package provision.sh builds is in dexi_ws/install/
+  - the source it was built from contains every fix in REQUIRED_COMMITS
   - the baked dexi_bringup is the commit the build asked for
 
 Exits 1 and lists every failure.
 """
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 PROVISION = Path(__file__).resolve().parent.parent / "resources_raspberry_pi_os" / "provision.sh"
+
+# Fixes an image must not ship without. dexi.repos pins each package to a commit, so a
+# fix merged to a package's main is left out until its pin moves.
+REQUIRED_COMMITS = {
+    "dexi_offboard": ("a1299ca39fabb792ca17fd68f686b8032c48d1f9", "disarms after a hand-off flight"),
+}
 
 root, target, want_sha = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 ws = root / "home/dexi/dexi_ws"
@@ -67,6 +75,12 @@ for cfg in sorted((bringup / "config").glob("dexi_config*.yaml")):
 # inside a per-target if or case.
 for pkg in re.findall(r"^colcon build --packages-select (\S+)", PROVISION.read_text(), re.M):
     check((ws / "install" / pkg).is_dir(), f"{pkg} is installed")
+
+for pkg, (sha, why) in REQUIRED_COMMITS.items():
+    src = ws / "src" / pkg
+    found = subprocess.run(["git", "-c", "safe.directory=*", "-C", str(src), "merge-base", "--is-ancestor", sha, "HEAD"],
+                           capture_output=True).returncode == 0 if (src / ".git").exists() else False
+    check(found, f"{pkg} contains {sha[:7]} ({why})")
 
 lock = root / "etc/dexi-manifest.lock"
 m = re.search(r"dexi_bringup:\n(?:\s+\w+: .*\n)*?\s+version: (\w+)", lock.read_text()) if lock.exists() else None
